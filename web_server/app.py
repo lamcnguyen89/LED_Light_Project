@@ -15,7 +15,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.exceptions import HTTPException
 from werkzeug.utils import secure_filename
 from led_backend.media_player import VIDEO_EXTENSIONS
-from shared.config import INPUT_FOLDER, read_environment
+from shared.config import INPUT_FOLDER, read_environment, read_matrix_size
 
 from shared.settings import (
     SETTINGS_FILENAME, read_brightness, validate_brightness, write_brightness,
@@ -31,7 +31,6 @@ IMAGE_FORMATS = {
 MAX_PIXELS = 16_000_000
 MAX_FRAMES = 500
 MAX_TOTAL_PIXELS = 100_000_000
-MATRIX_SIZE = (20, 15)
 
 
 def inspect_image(path: Path, validate: bool = False) -> dict:
@@ -84,10 +83,12 @@ def check_upload_storage(folder: Path) -> None:
 
 
 def create_app(input_folder=None, config=None) -> Flask:
+    environment = read_environment()
+    matrix_size = read_matrix_size(environment)
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=secrets.token_hex(32),
-        WEB_PASSWORD=read_environment().get("LEDART_WEB_PASSWORD", ""),
+        WEB_PASSWORD=environment.get("LEDART_WEB_PASSWORD", ""),
         MAX_CONTENT_LENGTH=32 * 1024 * 1024,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Strict",
@@ -190,6 +191,7 @@ def create_app(input_folder=None, config=None) -> Flask:
         session.setdefault("csrf_token", secrets.token_hex(32))
         return render_template(
             "index.html", csrf_token=session["csrf_token"],
+            matrix_width=matrix_size[0], matrix_height=matrix_size[1],
             extensions=", ".join(sorted(IMAGE_FORMATS)),
             accept=",".join(sorted(IMAGE_FORMATS)),
             password_enabled=bool(app.config["WEB_PASSWORD"]),
@@ -293,7 +295,7 @@ def create_app(input_folder=None, config=None) -> Flask:
                 image = ImageOps.exif_transpose(image)
                 if matrix:
                     image = ImageOps.fit(
-                        image.convert("RGB"), MATRIX_SIZE, method=Image.Resampling.LANCZOS,
+                        image.convert("RGB"), matrix_size, method=Image.Resampling.LANCZOS,
                     )
                 else:
                     image = image.convert("RGBA")

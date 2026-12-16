@@ -4,7 +4,7 @@ from time import monotonic, sleep
 from PIL import Image, ImageOps
 from rpi_ws281x import Color, PixelStrip
 
-from shared.config import INPUT_FOLDER
+from shared.config import INPUT_FOLDER, read_matrix_size
 from led_backend.media_player import MEDIA_EXTENSIONS, is_media_file, play_media_file, wait_for_stop
 from shared.settings import (
     DEFAULT_BRIGHTNESS, DEFAULT_DISPLAY_SECONDS, SETTINGS_FILENAME,
@@ -13,8 +13,7 @@ from shared.settings import (
 
 
 # LED matrix configuration
-MATRIX_WIDTH = 20
-MATRIX_HEIGHT = 15
+MATRIX_WIDTH, MATRIX_HEIGHT = read_matrix_size()
 LED_COUNT = MATRIX_WIDTH * MATRIX_HEIGHT
 
 # LED strip configuration

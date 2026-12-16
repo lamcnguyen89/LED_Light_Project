@@ -69,6 +69,19 @@ after a manual run, stop the launcher, then run
 
 ## Playback
 
+Set the matrix dimensions in the project-root `.env` file:
+
+```dotenv
+LEDART_MATRIX_WIDTH=20
+LEDART_MATRIX_HEIGHT=15
+```
+
+Both values must be positive integers. Missing values default to 20 pixels wide
+and 15 pixels tall; process environment variables override `.env` values. The
+LED count, image/GIF/video sizing, and WebUI matrix previews use these dimensions.
+After changing them, run `sudo systemctl restart ledart ledart-web`, or restart
+the foreground launcher.
+
 The player checks the project's `Input` folder every second. Added or replaced
 images, GIFs, and videos interrupt the current display and play first. Removed
 files are dropped from the slideshow. Each unchanged file plays for 600 seconds
@@ -91,7 +104,7 @@ the service or rebooting. For large uploads, copy using an unsupported extension
 
 The installer updates the WebUI storage policy even if earlier troubleshooting overrides remain on the Pi. It checks actual upload file operations inside the service before reporting success. Existing files in `Input` are preserved by the installer; keep a copy if replacing your checkout because `Input` is excluded from Git.
 
-Open `http://<pi-ip>:8080` from a browser on your local network. The Flask WebUI lets you preview images and animated GIFs, see first-frame 20×15 matrix previews, upload multiple files, and delete files with confirmation. Each card has a Pause/Unpause button: paused items remain in the library with their previews, but are skipped on the LED panel. Pause state survives restarts. Changes reach the player within about one second; if every item is paused, the panel clears. Upload batches have a 32 MiB limit; duplicate filenames are renamed rather than overwritten. Existing videos also appear with pause and delete controls; browser video previews depend on codec support. Video uploads are not supported by this UI.
+Open `http://<pi-ip>:8080` from a browser on your local network. The Flask WebUI lets you preview images and animated GIFs, see first-frame previews at the configured matrix dimensions, upload multiple files, and delete files with confirmation. Each card has a Pause/Unpause button: paused items remain in the library with their previews, but are skipped on the LED panel. Pause state survives restarts. Changes reach the player within about one second; if every item is paused, the panel clears. Upload batches have a 32 MiB limit; duplicate filenames are renamed rather than overwritten. Existing videos also appear with pause and delete controls; browser video previews depend on codec support. Video uploads are not supported by this UI.
 
 The installer creates a project-root `.env` from `.env.example` if none exists. With the
 default `LEDART_WEB_ALIAS=ledmatrix`, you can also open `http://ledmatrix.local:8080`
