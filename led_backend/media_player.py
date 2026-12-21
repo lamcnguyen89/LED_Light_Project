@@ -10,7 +10,6 @@ from shared.settings import BRIGHTNESS_POLL_SECONDS
 GIF_EXTENSIONS = {".gif"}
 VIDEO_EXTENSIONS = {".avi", ".m4v", ".mkv", ".mov", ".mp4", ".webm"}
 MEDIA_EXTENSIONS = GIF_EXTENSIONS | VIDEO_EXTENSIONS
-PLAYBACK_SLOWDOWN = 5.0 # Multiplier to slow down playback speed
 
 DisplayFrame = Callable[[Image.Image], None]
 StopPlayback = Callable[[], bool]
@@ -48,16 +47,17 @@ def play_media_file(
     matrix_size: tuple[int, int],
     play_seconds: float,
     should_stop: StopPlayback = None,
+    frame_seconds: float = None,
 ) -> None:
     """Play a GIF or video file for the requested number of seconds."""
     suffix = media_path.suffix.lower()
 
     if suffix in GIF_EXTENSIONS:
-        play_gif(media_path, display_frame, matrix_size, play_seconds, should_stop)
+        play_gif(media_path, display_frame, matrix_size, play_seconds, should_stop, frame_seconds)
         return
 
     if suffix in VIDEO_EXTENSIONS:
-        play_video(media_path, display_frame, matrix_size, play_seconds, should_stop)
+        play_video(media_path, display_frame, matrix_size, play_seconds, should_stop, frame_seconds)
         return
 
     raise ValueError(f"Unsupported media file: {media_path}")
@@ -69,6 +69,7 @@ def play_gif(
     matrix_size: tuple[int, int],
     play_seconds: float,
     should_stop: StopPlayback = None,
+    frame_seconds: float = None,
 ) -> None:
     """Play an animated GIF for the requested number of seconds."""
     end_time = monotonic() + play_seconds
@@ -82,8 +83,9 @@ def play_gif(
                 display_frame(image)
 
                 duration_ms = frame.info.get("duration", 100)
+                frame_delay = frame_seconds if frame_seconds is not None else duration_ms / 1000
                 if wait_for_stop(
-                    min(duration_ms / 1000 * PLAYBACK_SLOWDOWN, max(0, end_time - monotonic())),
+                    min(frame_delay, max(0, end_time - monotonic())),
                     should_stop,
                 ):
                     return
@@ -98,6 +100,7 @@ def play_video(
     matrix_size: tuple[int, int],
     play_seconds: float,
     should_stop: StopPlayback = None,
+    frame_seconds: float = None,
 ) -> None:
     """Play a video file for the requested number of seconds."""
     try:
@@ -113,7 +116,7 @@ def play_video(
         raise RuntimeError(f"Could not open video file: {video_path}")
 
     fps = capture.get(cv2.CAP_PROP_FPS)
-    frame_delay = (1 / fps if fps and fps > 0 else 1 / 30) * PLAYBACK_SLOWDOWN
+    frame_delay = frame_seconds if frame_seconds is not None else (1 / fps if fps and fps > 0 else 1 / 30)
     end_time = monotonic() + play_seconds
 
     try:

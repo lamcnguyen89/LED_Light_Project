@@ -1,5 +1,6 @@
 """Shared, persistent display settings without importing LED hardware."""
 import json
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -43,6 +44,27 @@ def read_display_seconds(path, default=DEFAULT_DISPLAY_SECONDS):
 
 def write_display_seconds(path, value):
     write_setting(path, "display_seconds", validate_display_seconds(value))
+
+
+def validate_frame_seconds(value):
+    """None uses source timing; a number overrides each GIF/video frame delay."""
+    if value is None:
+        return None
+    if type(value) not in (int, float) or not math.isfinite(value) or not 0.001 <= value <= 86400:
+        raise ValueError("Frame duration must be a number from 0.001 to 86400 seconds, or null for original timing.")
+    return value
+
+
+def read_frame_seconds(path):
+    try:
+        settings = json.loads(Path(path).read_text(encoding="utf-8"))
+        return validate_frame_seconds(settings["frame_seconds"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def write_frame_seconds(path, value):
+    write_setting(path, "frame_seconds", validate_frame_seconds(value))
 
 
 def write_brightness(path, value):

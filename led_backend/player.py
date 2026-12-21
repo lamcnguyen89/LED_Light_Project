@@ -9,6 +9,7 @@ from led_backend.media_player import MEDIA_EXTENSIONS, is_media_file, play_media
 from shared.settings import (
     DEFAULT_BRIGHTNESS, DEFAULT_DISPLAY_SECONDS, SETTINGS_FILENAME,
     BrightnessController, read_brightness, read_display_seconds, read_paused_files,
+    read_frame_seconds,
 )
 
 
@@ -156,6 +157,7 @@ def main() -> None:
                         (MATRIX_WIDTH, MATRIX_HEIGHT),
                         display_seconds,
                         should_stop=input_changed,
+                        frame_seconds=read_frame_seconds(settings_path),
                     )
                 else:
                     image = load_image(display_path)

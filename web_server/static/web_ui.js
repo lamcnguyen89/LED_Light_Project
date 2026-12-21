@@ -296,3 +296,57 @@ async function loadDuration() {
   }
 }
 loadDuration();
+
+const frameForm = document.querySelector("#frame-duration-form");
+const frameInput = document.querySelector("#frame-seconds");
+const originalTiming = document.querySelector("#original-frame-timing");
+const frameSave = document.querySelector("#frame-duration-save");
+const frameStatus = document.querySelector("#frame-duration-status");
+
+originalTiming.addEventListener("change", () => {
+  frameInput.disabled = originalTiming.checked;
+});
+
+function showFrameDuration(value) {
+  originalTiming.checked = value === null;
+  if (value !== null) frameInput.value = value;
+  frameInput.disabled = originalTiming.checked;
+}
+
+frameForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (frameSave.disabled || !frameForm.reportValidity()) return;
+  const value = originalTiming.checked ? null : Number(frameInput.value);
+  frameSave.disabled = true;
+  frameInput.disabled = true;
+  originalTiming.disabled = true;
+  frameStatus.textContent = "Saving frame duration...";
+  try {
+    const result = await api("/api/frame-seconds", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ frame_seconds: value })
+    });
+    showFrameDuration(result.frame_seconds);
+    frameStatus.textContent = "Frame duration saved. Applies to the next GIF or movie.";
+  } catch (error) {
+    frameStatus.textContent = error.message;
+  } finally {
+    frameSave.disabled = false;
+    originalTiming.disabled = false;
+    frameInput.disabled = originalTiming.checked;
+  }
+});
+
+async function loadFrameDuration() {
+  try {
+    const result = await api("/api/frame-seconds");
+    showFrameDuration(result.frame_seconds);
+    originalTiming.disabled = false;
+    frameSave.disabled = false;
+    frameStatus.textContent = "Applies when the next GIF or movie starts.";
+  } catch (error) {
+    frameStatus.textContent = error.message;
+  }
+}
+loadFrameDuration();

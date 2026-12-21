@@ -20,6 +20,7 @@ from shared.config import INPUT_FOLDER, read_environment, read_matrix_size
 from shared.settings import (
     SETTINGS_FILENAME, read_brightness, validate_brightness, write_brightness,
     read_display_seconds, validate_display_seconds, write_display_seconds,
+    read_frame_seconds, validate_frame_seconds, write_frame_seconds,
     read_paused_files, write_media_paused,
 )
 
@@ -234,6 +235,26 @@ def create_app(input_folder=None, config=None) -> Flask:
         except OSError:
             abort(503, description="Could not save display duration. Check Input folder permissions.")
         return jsonify(display_seconds=value)
+
+    @app.get("/api/frame-seconds")
+    def get_frame_seconds():
+        return jsonify(frame_seconds=read_frame_seconds(folder / SETTINGS_FILENAME))
+
+    @app.post("/api/frame-seconds")
+    def set_frame_seconds():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or "frame_seconds" not in payload:
+            abort(400, description="Provide frame_seconds, or null for original timing.")
+        try:
+            value = validate_frame_seconds(payload["frame_seconds"])
+        except ValueError as exc:
+            abort(400, description=str(exc))
+        try:
+            with upload_lock:
+                write_frame_seconds(folder / SETTINGS_FILENAME, value)
+        except OSError:
+            abort(503, description="Could not save frame duration. Check Input folder permissions.")
+        return jsonify(frame_seconds=value)
 
     @app.get("/api/brightness")
     def get_brightness():

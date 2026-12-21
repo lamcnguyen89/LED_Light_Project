@@ -90,6 +90,15 @@ brightness in the WebUI (1 to 86400 seconds). The saved duration persists across
 restarts and applies when the next image, GIF, or video starts. An empty folder
 clears the panel and waits for new files.
 
+Under Animation duration, **Frame duration (seconds)** sets a fixed delay for every
+GIF or movie frame (0.001 to 86400 seconds; for example, 0.10 gives approximately
+10 frames per second, plus processing time). Uncheck **Use the GIF or movie's
+original frame timing**, enter a value, and save. The setting persists across
+restarts and applies to the next GIF or movie. Still images use only Animation
+duration. Original timing is the default and uses the GIF's embedded delays or
+the movie's FPS, replacing the previous hardcoded 5× slowdown. Animations loop
+until Animation duration expires, which also caps the final frame's wait.
+
 After copying updated Python code to your Raspberry Pi, restart the service once:
 
 ```bash

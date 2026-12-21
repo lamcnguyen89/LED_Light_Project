@@ -89,6 +89,9 @@ dialog::backdrop { background: #000a; }
 .duration-control label { font-size: 14px; }
 .duration-control input { width: 110px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
 #duration-status { min-height: 1.5em; }
+.duration-control .original-timing-label { flex-basis: 100%; display: flex; align-items: center; gap: 8px; }
+.duration-control input[type="checkbox"] { width: auto; accent-color: var(--accent); }
+#frame-duration-status { min-height: 1.5em; }
 
 #logout-form { float: right; margin-top: 12px; }
 .locked-page { opacity: .5; }
