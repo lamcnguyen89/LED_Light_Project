@@ -35,26 +35,21 @@
         <button id="duration-save" type="submit" disabled>Save</button>
       </form>
       <p id="duration-status" class="hint" role="status" aria-live="polite">Loading duration...</p>
-      <form id="frame-duration-form" class="duration-control">
-        <label for="frame-seconds">Frame duration (seconds)</label>
-        <input id="frame-seconds" name="frame_seconds" type="number"
-               min="0.001" max="86400" step="any" value="0.10"
-               aria-describedby="frame-duration-help frame-duration-status" required disabled>
-        <button id="frame-duration-save" type="submit" disabled>Save</button>
-        <label class="original-timing-label" for="original-frame-timing">
-          <input id="original-frame-timing" type="checkbox" checked disabled>
-          Use the GIF or movie's original frame timing
-        </label>
-      </form>
-      <p id="frame-duration-help" class="hint">Seconds per GIF or movie frame. 0.10 seconds = 10 frames per second. Still images use Animation duration.</p>
-      <p id="frame-duration-status" class="hint" role="status" aria-live="polite">Loading frame duration...</p>
-      <div class="brightness-control">
+      <div class="live-slider">
+        <label for="animation-speed">Animation speed</label>
+        <input id="animation-speed" type="range" min="0" max="200" step="1"
+               value="100" aria-describedby="animation-speed-help animation-speed-status" disabled>
+        <output id="animation-speed-value" for="animation-speed">100%</output>
+      </div>
+      <p id="animation-speed-help" class="hint">0% pauses the current GIF or video. 200% plays at double speed.</p>
+      <p id="animation-speed-status" class="hint live-status" role="status">Loading animation speed…</p>
+      <div class="live-slider">
         <label for="brightness">LED brightness</label>
         <input id="brightness" type="range" min="0" max="255" step="1"
                value="255" aria-describedby="brightness-status" disabled>
         <output id="brightness-value" for="brightness">100%</output>
       </div>
-      <p id="brightness-status" class="hint" role="status" aria-live="polite">Loading brightness…</p>
+      <p id="brightness-status" class="hint live-status" role="status">Loading brightness…</p>
     </header>
     <section class="upload-panel" aria-labelledby="upload-heading">
       <div>

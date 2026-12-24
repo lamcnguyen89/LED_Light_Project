@@ -90,19 +90,17 @@ brightness in the WebUI (1 to 86400 seconds). The saved duration persists across
 restarts and applies when the next image, GIF, or video starts. An empty folder
 clears the panel and waits for new files.
 
-Under Animation duration, **Frame duration (seconds)** sets a fixed delay for every
-GIF or movie frame (0.001 to 86400 seconds; for example, 0.10 gives approximately
-10 frames per second, plus processing time). Uncheck **Use the GIF or movie's
-original frame timing**, enter a value, and save. The setting persists across
-restarts and applies to the next GIF or movie. Still images use only Animation
-duration. Original timing is the default and uses the GIF's embedded delays or
-the movie's FPS, replacing the previous hardcoded 5× slowdown. Animations loop
-until Animation duration expires, which also caps the final frame's wait.
+The **Animation speed** and **LED brightness** sliders update the panel while
+you drag and save their settings automatically. For a GIF or video, 0% holds the
+current frame, 100% uses its normal timing, and 200% doubles the playback speed.
+If you previously saved a fixed frame duration, the speed slider scales that
+timing. Animation duration still determines when the slideshow advances, even
+while the current frame is held.
 
-After copying updated Python code to your Raspberry Pi, restart the service once:
+After copying updated code to your Raspberry Pi, restart the player and web services:
 
 ```bash
-sudo systemctl restart ledart
+sudo systemctl restart ledart ledart-web
 ```
 
 Future changes to files in `Input` are picked up automatically, without restarting

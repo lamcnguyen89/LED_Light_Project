@@ -8,8 +8,9 @@ from time import monotonic
 
 DEFAULT_BRIGHTNESS = 255
 DEFAULT_DISPLAY_SECONDS = 600
+DEFAULT_ANIMATION_SPEED = 100
 SETTINGS_FILENAME = ".led-settings.json"
-BRIGHTNESS_POLL_SECONDS = 0.05
+LIVE_SETTINGS_POLL_SECONDS = 0.05
 
 
 def validate_brightness(value):
@@ -67,6 +68,24 @@ def write_frame_seconds(path, value):
     write_setting(path, "frame_seconds", validate_frame_seconds(value))
 
 
+def validate_animation_speed(value):
+    if type(value) is not int or not 0 <= value <= 200:
+        raise ValueError("Animation speed must be an integer from 0 to 200 percent.")
+    return value
+
+
+def read_animation_speed(path):
+    try:
+        settings = json.loads(Path(path).read_text(encoding="utf-8"))
+        return validate_animation_speed(settings["animation_speed"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return DEFAULT_ANIMATION_SPEED
+
+
+def write_animation_speed(path, value):
+    write_setting(path, "animation_speed", validate_animation_speed(value))
+
+
 def write_brightness(path, value):
     write_setting(path, "brightness", validate_brightness(value))
 
@@ -116,21 +135,26 @@ def write_setting(path, key, value):
             temporary.unlink(missing_ok=True)
 
 
-class BrightnessController:
-    """Apply settings on the playback thread, including during frame waits."""
+class PlaybackControls:
+    """Poll speed and apply brightness on the playback thread."""
     def __init__(self, strip, path, initial):
         self.strip = strip
         self.path = path
         self.current = initial
+        self.animation_speed = DEFAULT_ANIMATION_SPEED
         self.next_poll = 0.0
 
     def update(self):
         now = monotonic()
         if now < self.next_poll:
             return
-        self.next_poll = now + BRIGHTNESS_POLL_SECONDS
+        self.next_poll = now + LIVE_SETTINGS_POLL_SECONDS
+        self.animation_speed = read_animation_speed(self.path)
         value = read_brightness(self.path, self.current)
         if value != self.current:
             self.strip.setBrightness(value)
             self.strip.show()
             self.current = value
+
+
+BrightnessController = PlaybackControls

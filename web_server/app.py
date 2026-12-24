@@ -19,6 +19,7 @@ from shared.config import INPUT_FOLDER, read_environment, read_matrix_size
 
 from shared.settings import (
     SETTINGS_FILENAME, read_brightness, validate_brightness, write_brightness,
+    read_animation_speed, validate_animation_speed, write_animation_speed,
     read_display_seconds, validate_display_seconds, write_display_seconds,
     read_frame_seconds, validate_frame_seconds, write_frame_seconds,
     read_paused_files, write_media_paused,
@@ -255,6 +256,26 @@ def create_app(input_folder=None, config=None) -> Flask:
         except OSError:
             abort(503, description="Could not save frame duration. Check Input folder permissions.")
         return jsonify(frame_seconds=value)
+
+    @app.get("/api/animation-speed")
+    def get_animation_speed():
+        return jsonify(animation_speed=read_animation_speed(folder / SETTINGS_FILENAME))
+
+    @app.post("/api/animation-speed")
+    def set_animation_speed():
+        payload = request.get_json(silent=True)
+        try:
+            value = validate_animation_speed(
+                payload.get("animation_speed") if isinstance(payload, dict) else None
+            )
+        except ValueError as exc:
+            abort(400, description=str(exc))
+        try:
+            with upload_lock:
+                write_animation_speed(folder / SETTINGS_FILENAME, value)
+        except OSError:
+            abort(503, description="Could not save animation speed. Check Input folder permissions.")
+        return jsonify(animation_speed=value)
 
     @app.get("/api/brightness")
     def get_brightness():

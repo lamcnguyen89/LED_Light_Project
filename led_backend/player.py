@@ -8,7 +8,7 @@ from shared.config import INPUT_FOLDER, read_matrix_size
 from led_backend.media_player import MEDIA_EXTENSIONS, is_media_file, play_media_file, wait_for_stop
 from shared.settings import (
     DEFAULT_BRIGHTNESS, DEFAULT_DISPLAY_SECONDS, SETTINGS_FILENAME,
-    BrightnessController, read_brightness, read_display_seconds, read_paused_files,
+    PlaybackControls, read_brightness, read_display_seconds, read_paused_files,
     read_frame_seconds,
 )
 
@@ -110,18 +110,18 @@ def main() -> None:
     )
     
     strip.begin()
-    brightness = BrightnessController(strip, settings_path, initial_brightness)
+    controls = PlaybackControls(strip, settings_path, initial_brightness)
 
     print(f"Watching {INPUT_FOLDER}. Press Ctrl+C to stop.")
     previous_snapshot = {}
     while True:
-        brightness.update()
+        controls.update()
         snapshot = scan_display_files(INPUT_FOLDER)
         if not snapshot:
             display_image(strip, Image.new("RGB", (MATRIX_WIDTH, MATRIX_HEIGHT)))
             previous_snapshot = snapshot
             # Keep brightness responsive without scanning an empty library 20 times/second.
-            wait_for_stop(INPUT_POLL_SECONDS, lambda: brightness.update() or False)
+            wait_for_stop(INPUT_POLL_SECONDS, lambda: controls.update() or False)
             continue
 
         # Show newly added or replaced files first, then resume the slideshow.
@@ -137,7 +137,7 @@ def main() -> None:
 
         def input_changed() -> bool:
             nonlocal next_scan
-            brightness.update()
+            controls.update()
             now = monotonic()
             if now < next_scan:
                 return False
@@ -158,6 +158,7 @@ def main() -> None:
                         display_seconds,
                         should_stop=input_changed,
                         frame_seconds=read_frame_seconds(settings_path),
+                        get_speed=lambda: controls.animation_speed,
                     )
                 else:
                     image = load_image(display_path)
@@ -166,7 +167,7 @@ def main() -> None:
             except (OSError, ValueError, RuntimeError) as exc:
                 # Uploads may be incomplete or disappear while being opened.
                 print(f"Skipping {display_path.name}: {exc}")
-                wait_for_stop(INPUT_POLL_SECONDS, lambda: brightness.update() or False)
+                wait_for_stop(INPUT_POLL_SECONDS, lambda: controls.update() or False)
             # Check directly so a cached poll cannot hide a detected change.
             if scan_display_files(INPUT_FOLDER) != snapshot:
                 break

@@ -9,8 +9,8 @@ from PIL import Image
 
 from led_backend.media_player import play_media_file
 from shared.settings import (
-    SETTINGS_FILENAME, read_display_seconds, read_frame_seconds,
-    write_display_seconds, write_frame_seconds,
+    SETTINGS_FILENAME, PlaybackControls, read_brightness, read_display_seconds, read_frame_seconds,
+    write_animation_speed, write_brightness, write_display_seconds, write_frame_seconds,
 )
 from web_server.app import create_app
 
@@ -60,6 +60,58 @@ class FrameDurationTests(unittest.TestCase):
             self.assertIsNone(read_frame_seconds(self.path))
             write_frame_seconds(self.path, 0.2)
             self.assertEqual(read_frame_seconds(self.path), 0.2)
+
+    def test_speed_and_brightness_save_independently(self):
+        url = "/api/animation-speed"
+        self.assertEqual(self.client.get(url).json, {"animation_speed": 100})
+        write_display_seconds(self.path, 30)
+        for speed in (0, 75, 200):
+            self.assertEqual(self.client.post(url, json={"animation_speed": speed}, headers=self.headers).json,
+                             {"animation_speed": speed})
+            self.assertEqual(self.client.post("/api/brightness", json={"brightness": 42},
+                                              headers=self.headers).status_code, 200)
+            self.assertEqual(self.client.get(url).json, {"animation_speed": speed})
+            self.assertEqual(read_brightness(self.path), 42)
+            self.assertEqual(read_display_seconds(self.path), 30)
+        for invalid in (-1, 201, True, 0.5, "100", None):
+            self.assertEqual(self.client.post(url, json={"animation_speed": invalid},
+                                              headers=self.headers).status_code, 400)
+        self.assertEqual(self.client.post(url, json={"animation_speed": 100}).status_code, 403)
+        self.assertEqual(self.client.get(url).json, {"animation_speed": 200})
+
+    def test_frozen_gif_resumes_at_new_speed_and_applies_brightness_during_wait(self):
+        path = self.folder / "animation.gif"
+        Image.new("RGB", (2, 2), "red").save(
+            path, save_all=True, append_images=[Image.new("RGB", (2, 2), "blue")],
+            duration=[200, 200], loop=0,
+        )
+        clock = 0.0
+        events = []
+        write_animation_speed(self.path, 0)
+        strip = Mock()
+        strip.setBrightness.side_effect = lambda value: events.append((value, clock))
+        controls = PlaybackControls(strip, self.path, 255)
+
+        def sleep(delay):
+            nonlocal clock
+            clock += delay
+            if clock == 0.05:
+                write_brightness(self.path, 42)
+            elif clock == 0.1:
+                write_animation_speed(self.path, 200)
+
+        with patch("led_backend.media_player.monotonic", side_effect=lambda: clock), \
+                patch("led_backend.media_player.sleep", side_effect=sleep), \
+                patch("shared.settings.monotonic", side_effect=lambda: clock):
+            play_media_file(
+                path, lambda image: events.append((image.getpixel((0, 0)), clock)),
+                (2, 2), 0.25, should_stop=lambda: controls.update() or False,
+                get_speed=lambda: controls.animation_speed,
+            )
+        self.assertEqual([event[0] for event in events], [(255, 0, 0), 42, (0, 0, 255)])
+        for event, expected_time in zip(events, (0, 0.05, 0.2)):
+            self.assertAlmostEqual(event[1], expected_time)
+        self.assertAlmostEqual(clock, 0.25)
 
     def playback_delays(self, path, seconds, frame_seconds, cv2=None):
         clock = [0.0]

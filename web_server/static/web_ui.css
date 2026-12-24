@@ -79,19 +79,16 @@ dialog::backdrop { background: #000a; }
 [hidden] { display: none !important; }
 @media (max-width: 560px) { main { padding: 28px 18px; } .upload-panel { padding: 18px; } #upload-form { align-items: stretch; } #upload-button { width: 100%; } .file-label { width: 100%; } .gallery { grid-template-columns: 1fr; } }
 
-.brightness-control { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 20px; max-width: 460px; }
-.brightness-control label { font-size: 14px; }
-.brightness-control input { flex: 1; min-width: 120px; accent-color: var(--accent); cursor: pointer; }
-.brightness-control output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--accent); }
-#brightness-status { min-height: 1.5em; }
+.live-slider { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 20px; max-width: 460px; }
+.live-slider label { font-size: 14px; }
+.live-slider input { flex: 1; min-width: 120px; accent-color: var(--accent); cursor: pointer; }
+.live-slider output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--accent); }
+.live-status { min-height: 1.5em; }
 
 .duration-control { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 20px; }
 .duration-control label { font-size: 14px; }
 .duration-control input { width: 110px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
 #duration-status { min-height: 1.5em; }
-.duration-control .original-timing-label { flex-basis: 100%; display: flex; align-items: center; gap: 8px; }
-.duration-control input[type="checkbox"] { width: auto; accent-color: var(--accent); }
-#frame-duration-status { min-height: 1.5em; }
 
 #logout-form { float: right; margin-top: 12px; }
 .locked-page { opacity: .5; }

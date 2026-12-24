@@ -4,7 +4,7 @@ from typing import Callable
 
 from PIL import Image, ImageOps, ImageSequence
 
-from shared.settings import BRIGHTNESS_POLL_SECONDS
+from shared.settings import LIVE_SETTINGS_POLL_SECONDS
 
 
 GIF_EXTENSIONS = {".gif"}
@@ -13,6 +13,7 @@ MEDIA_EXTENSIONS = GIF_EXTENSIONS | VIDEO_EXTENSIONS
 
 DisplayFrame = Callable[[Image.Image], None]
 StopPlayback = Callable[[], bool]
+AnimationSpeed = Callable[[], int]
 
 
 def wait_for_stop(seconds: float, should_stop: StopPlayback = None) -> bool:
@@ -24,7 +25,33 @@ def wait_for_stop(seconds: float, should_stop: StopPlayback = None) -> bool:
         remaining = end_time - monotonic()
         if remaining <= 0:
             return False
-        sleep(min(BRIGHTNESS_POLL_SECONDS, remaining) if should_stop is not None else remaining)
+        sleep(min(LIVE_SETTINGS_POLL_SECONDS, remaining) if should_stop is not None else remaining)
+
+
+def wait_for_frame(
+    frame_delay: float, end_time: float, should_stop: StopPlayback, get_speed: AnimationSpeed,
+) -> bool:
+    if get_speed is None:
+        return wait_for_stop(min(frame_delay, max(0, end_time - monotonic())), should_stop)
+
+    # Track the unscaled time left in this frame so a speed change takes effect
+    # during the wait, even if the current frame is frozen at 0%.
+    remaining = frame_delay
+    while True:
+        if should_stop is not None and should_stop():
+            return True
+        now = monotonic()
+        if now >= end_time:
+            return False
+        rate = get_speed() / 100
+        frame_end = min(end_time, now + remaining / rate) if rate else end_time
+        if frame_end <= now:
+            return False
+        sleep(min(frame_end - now, LIVE_SETTINGS_POLL_SECONDS))
+        after_sleep = monotonic()
+        if after_sleep >= frame_end:
+            return False
+        remaining -= (after_sleep - now) * rate
 
 
 def is_media_file(path: Path) -> bool:
@@ -48,16 +75,17 @@ def play_media_file(
     play_seconds: float,
     should_stop: StopPlayback = None,
     frame_seconds: float = None,
+    get_speed: AnimationSpeed = None,
 ) -> None:
     """Play a GIF or video file for the requested number of seconds."""
     suffix = media_path.suffix.lower()
 
     if suffix in GIF_EXTENSIONS:
-        play_gif(media_path, display_frame, matrix_size, play_seconds, should_stop, frame_seconds)
+        play_gif(media_path, display_frame, matrix_size, play_seconds, should_stop, frame_seconds, get_speed)
         return
 
     if suffix in VIDEO_EXTENSIONS:
-        play_video(media_path, display_frame, matrix_size, play_seconds, should_stop, frame_seconds)
+        play_video(media_path, display_frame, matrix_size, play_seconds, should_stop, frame_seconds, get_speed)
         return
 
     raise ValueError(f"Unsupported media file: {media_path}")
@@ -70,6 +98,7 @@ def play_gif(
     play_seconds: float,
     should_stop: StopPlayback = None,
     frame_seconds: float = None,
+    get_speed: AnimationSpeed = None,
 ) -> None:
     """Play an animated GIF for the requested number of seconds."""
     end_time = monotonic() + play_seconds
@@ -84,10 +113,7 @@ def play_gif(
 
                 duration_ms = frame.info.get("duration", 100)
                 frame_delay = frame_seconds if frame_seconds is not None else duration_ms / 1000
-                if wait_for_stop(
-                    min(frame_delay, max(0, end_time - monotonic())),
-                    should_stop,
-                ):
+                if wait_for_frame(frame_delay, end_time, should_stop, get_speed):
                     return
 
                 if monotonic() >= end_time:
@@ -101,6 +127,7 @@ def play_video(
     play_seconds: float,
     should_stop: StopPlayback = None,
     frame_seconds: float = None,
+    get_speed: AnimationSpeed = None,
 ) -> None:
     """Play a video file for the requested number of seconds."""
     try:
@@ -131,9 +158,7 @@ def play_video(
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             image = fit_frame(Image.fromarray(rgb_frame), matrix_size)
             display_frame(image)
-            if wait_for_stop(
-                min(frame_delay, max(0, end_time - monotonic())), should_stop,
-            ):
+            if wait_for_frame(frame_delay, end_time, should_stop, get_speed):
                 return
     finally:
         capture.release()

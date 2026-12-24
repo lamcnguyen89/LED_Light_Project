@@ -190,72 +190,89 @@ setInterval(() => {
   if (!document.hidden && !dialog.open) refresh();
 }, 5000);
 
-const brightnessSlider = document.querySelector("#brightness");
-const brightnessValue = document.querySelector("#brightness-value");
-const brightnessStatus = document.querySelector("#brightness-status");
-let queuedBrightness = null;
-let sendingBrightness = false;
-let brightnessTimer = null;
+function setupLiveSlider(id, field, toPercent) {
+  const slider = document.getElementById(id);
+  const output = document.getElementById(id + "-value");
+  const status = document.getElementById(id + "-status");
+  const url = "/api/" + id;
+  let queuedValue = null;
+  let savedValue = null;
+  let sending = false;
+  let timer = null;
 
-function showBrightness() {
-  brightnessValue.value = Math.round(Number(brightnessSlider.value) / 255 * 100) + "%";
-}
-
-async function sendBrightness() {
-  if (sendingBrightness || queuedBrightness === null) return;
-  sendingBrightness = true;
-  const value = queuedBrightness;
-  queuedBrightness = null;
-  try {
-    await api("/api/brightness", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ brightness: value })
-    });
-    if (queuedBrightness === null) brightnessStatus.textContent = "Brightness saved";
-  } catch (error) {
-    brightnessStatus.textContent = error.message;
-  } finally {
-    sendingBrightness = false;
-    // Serialize requests and keep only the newest pending slider position.
-    if (queuedBrightness !== null) scheduleBrightness();
+  function showValue() {
+    output.value = toPercent(Number(slider.value)) + "%";
+    slider.setAttribute("aria-valuetext", output.value);
   }
-}
 
-function scheduleBrightness() {
-  if (brightnessTimer !== null) return;
-  brightnessTimer = setTimeout(() => {
-    brightnessTimer = null;
-    sendBrightness();
-  }, 50);
-}
-
-brightnessSlider.addEventListener("input", () => {
-  showBrightness();
-  queuedBrightness = Number(brightnessSlider.value);
-  brightnessStatus.textContent = "Adjusting brightness…";
-  scheduleBrightness();
-});
-brightnessSlider.addEventListener("change", () => {
-  // Flush the final position immediately when the slider is released.
-  if (brightnessTimer !== null) clearTimeout(brightnessTimer);
-  brightnessTimer = null;
-  queuedBrightness = Number(brightnessSlider.value);
-  sendBrightness();
-});
-
-async function loadBrightness() {
-  try {
-    const result = await api("/api/brightness");
-    brightnessSlider.value = result.brightness;
-    showBrightness();
-    brightnessSlider.disabled = false;
-    brightnessStatus.textContent = "Drag to adjust the lights";
-  } catch (error) {
-    brightnessStatus.textContent = error.message;
+  async function sendValue() {
+    if (sending || queuedValue === null) return;
+    const value = queuedValue;
+    queuedValue = null;
+    if (value === savedValue) {
+      status.textContent = "";
+      return;
+    }
+    sending = true;
+    try {
+      await api(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [field]: value })
+      });
+      savedValue = value;
+      status.textContent = "";
+    } catch (error) {
+      // The server may have saved the value even if the response was lost.
+      savedValue = null;
+      status.textContent = error.message;
+    } finally {
+      sending = false;
+      if (queuedValue !== null) scheduleSend();
+    }
   }
+
+  function scheduleSend() {
+    if (sending || timer !== null) return;
+    timer = setTimeout(() => {
+      timer = null;
+      sendValue();
+    }, 50);
+  }
+
+  function queueValue() {
+    showValue();
+    queuedValue = Number(slider.value);
+  }
+
+  slider.addEventListener("input", () => {
+    queueValue();
+    scheduleSend();
+  });
+  slider.addEventListener("change", () => {
+    clearTimeout(timer);
+    timer = null;
+    queueValue();
+    sendValue();
+  });
+
+  async function loadValue() {
+    try {
+      const result = await api(url);
+      savedValue = result[field];
+      slider.value = savedValue;
+      showValue();
+      slider.disabled = false;
+      status.textContent = "";
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  }
+  loadValue();
 }
-loadBrightness();
+
+setupLiveSlider("animation-speed", "animation_speed", value => value);
+setupLiveSlider("brightness", "brightness", value => Math.round(value / 255 * 100));
 
 const durationForm = document.querySelector("#duration-form");
 const durationInput = document.querySelector("#display-seconds");
@@ -296,57 +313,3 @@ async function loadDuration() {
   }
 }
 loadDuration();
-
-const frameForm = document.querySelector("#frame-duration-form");
-const frameInput = document.querySelector("#frame-seconds");
-const originalTiming = document.querySelector("#original-frame-timing");
-const frameSave = document.querySelector("#frame-duration-save");
-const frameStatus = document.querySelector("#frame-duration-status");
-
-originalTiming.addEventListener("change", () => {
-  frameInput.disabled = originalTiming.checked;
-});
-
-function showFrameDuration(value) {
-  originalTiming.checked = value === null;
-  if (value !== null) frameInput.value = value;
-  frameInput.disabled = originalTiming.checked;
-}
-
-frameForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (frameSave.disabled || !frameForm.reportValidity()) return;
-  const value = originalTiming.checked ? null : Number(frameInput.value);
-  frameSave.disabled = true;
-  frameInput.disabled = true;
-  originalTiming.disabled = true;
-  frameStatus.textContent = "Saving frame duration...";
-  try {
-    const result = await api("/api/frame-seconds", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ frame_seconds: value })
-    });
-    showFrameDuration(result.frame_seconds);
-    frameStatus.textContent = "Frame duration saved. Applies to the next GIF or movie.";
-  } catch (error) {
-    frameStatus.textContent = error.message;
-  } finally {
-    frameSave.disabled = false;
-    originalTiming.disabled = false;
-    frameInput.disabled = originalTiming.checked;
-  }
-});
-
-async function loadFrameDuration() {
-  try {
-    const result = await api("/api/frame-seconds");
-    showFrameDuration(result.frame_seconds);
-    originalTiming.disabled = false;
-    frameSave.disabled = false;
-    frameStatus.textContent = "Applies when the next GIF or movie starts.";
-  } catch (error) {
-    frameStatus.textContent = error.message;
-  }
-}
-loadFrameDuration();
