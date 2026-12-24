@@ -108,6 +108,21 @@ def write_invert_colors(path, value):
     write_setting(path, "invert_colors", validate_invert_colors(value))
 
 
+def order_media_paths(paths, settings_path):
+    """Apply the saved filename order and append unlisted files alphabetically."""
+    try:
+        names = json.loads(Path(settings_path).read_text(encoding="utf-8"))["playback_order"]
+    except (OSError, ValueError, KeyError, TypeError):
+        names = []
+    if not isinstance(names, list):
+        names = []
+    ranks = {}
+    for index, name in enumerate(names):
+        if isinstance(name, str):
+            ranks.setdefault(name, index)
+    return sorted(paths, key=lambda path: (ranks.get(path.name, len(names)), path.name.lower(), path.name))
+
+
 def read_paused_files(path):
     """Return media names excluded from playback without removing their files."""
     try:

@@ -45,6 +45,31 @@ class WebUITests(unittest.TestCase):
             data={"files": (contents or image_bytes(), name)},
         )
 
+    def test_playback_order_survives_restart_and_library_changes(self):
+        self.upload("still.png")
+        self.upload("loop.gif", image_bytes("GIF", animated=True))
+        (self.folder / "video.mp4").write_bytes(b"video")
+        previous = ["loop.gif", "still.png", "video.mp4"]
+        order = ["video.mp4", "loop.gif", "still.png"]
+        url = "/api/playback-order"
+        payload = {"previous_order": previous, "order": order}
+        self.assertEqual(self.client.post(url, json=payload).status_code, 403)
+        self.assertEqual(self.client.post(url, json=payload, headers=self.headers).json, {"order": order})
+        self.assertEqual(self.client.post(url, json=payload, headers=self.headers).status_code, 409)
+        for invalid in (["video.mp4", "video.mp4", "still.png"], order[:-1], [*order[:-1], "unknown.png"]):
+            response = self.client.post(url, json={"previous_order": order, "order": invalid}, headers=self.headers)
+            self.assertEqual(response.status_code, 400)
+
+        restarted = create_app(self.folder, {"TESTING": True, "WEB_PASSWORD": ""}).test_client()
+        self.assertEqual([file["name"] for file in restarted.get("/api/files").json["files"]], order)
+        self.client.post("/api/files/loop.gif/pause", json={"paused": True}, headers=self.headers)
+        self.upload("alpha.png")
+        self.client.delete("/api/files/still.png", headers=self.headers)
+        files = restarted.get("/api/files").json["files"]
+        self.assertEqual([(file["name"], file["paused"]) for file in files], [
+            ("video.mp4", False), ("loop.gif", True), ("alpha.png", False),
+        ])
+
     def test_storage_check_preserves_media_and_cleans_scratch_files(self):
         media = self.folder / "existing.gif"
         contents = image_bytes("GIF", animated=True).getvalue()

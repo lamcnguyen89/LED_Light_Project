@@ -90,6 +90,13 @@ brightness in the WebUI (1 to 86400 seconds). The saved duration persists across
 restarts and applies when the next image, GIF, or video starts. An empty folder
 clears the panel and waits for new files.
 
+Drag cards by their handles in the Input library, or use **Earlier** and
+**Later**, to set the slideshow order. The order is saved in
+`Input/.led-settings.json` and survives service restarts. A reorder takes
+effect after the current item finishes. Paused items keep their positions and
+are skipped during playback. Files with new names appear at the end of the
+library order and get an immediate turn on the panel when they arrive.
+
 The **Animation speed** and **LED brightness** sliders update the panel while
 you drag and save their settings automatically. For a GIF or video, 0% holds the
 current frame, 100% uses its normal timing, and 300% triples the playback speed.
@@ -98,11 +105,11 @@ timing. Animation duration still determines when the slideshow advances, even
 while the current frame is held.
 
 The **Invert colors** checkbox applies immediately to images, GIFs, and videos
-on the panel and stays set across restarts. Fully transparent pixels leave
-their LEDs off. Partial transparency dims each pixel in proportion to its
-opacity. For video formats with an alpha channel, install FFmpeg and ffprobe
-(`sudo apt install ffmpeg` on Raspberry Pi OS). The service installer includes
-them.
+on the panel and stays set across restarts. The player blends transparency
+onto black before applying inversion, so fully transparent pixels display as
+white when inversion is on. For video formats with an alpha channel, install
+FFmpeg and ffprobe (`sudo apt install ffmpeg` on Raspberry Pi OS). The service
+installer includes them.
 
 After copying updated code to your Raspberry Pi, restart the player and web services:
 

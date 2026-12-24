@@ -8,7 +8,7 @@ from shared.config import INPUT_FOLDER, read_matrix_size
 from led_backend.media_player import MEDIA_EXTENSIONS, fit_frame, is_media_file, play_media_file, wait_for_stop
 from shared.settings import (
     DEFAULT_BRIGHTNESS, DEFAULT_DISPLAY_SECONDS, SETTINGS_FILENAME,
-    PlaybackControls, read_brightness, read_display_seconds, read_paused_files,
+    PlaybackControls, order_media_paths, read_brightness, read_display_seconds, read_paused_files,
     read_frame_seconds,
 )
 
@@ -32,22 +32,19 @@ INPUT_POLL_SECONDS = 1.0
 
 
 def find_display_files(folder: Path) -> list[Path]:
-    """Return all supported images and videos in the folder, sorted by filename."""
+    """Return unpaused images and videos in playback order."""
     if not folder.is_dir():
         raise FileNotFoundError(f"Input folder does not exist: {folder}")
 
-    paused = read_paused_files(folder / SETTINGS_FILENAME)
-    display_files = sorted(
-        (
-            path
-            for path in folder.iterdir()
-            if path.is_file() and not path.is_symlink() and not path.name.startswith(".")
-            and path.name not in paused and path.suffix.lower() in SUPPORTED_EXTENSIONS
-        ),
-        key=lambda path: path.name.lower(),
+    settings_path = folder / SETTINGS_FILENAME
+    paused = read_paused_files(settings_path)
+    paths = (
+        path
+        for path in folder.iterdir()
+        if path.is_file() and not path.is_symlink() and not path.name.startswith(".")
+        and path.name not in paused and path.suffix.lower() in SUPPORTED_EXTENSIONS
     )
-
-    return display_files
+    return order_media_paths(paths, settings_path)
 
 
 def scan_display_files(folder: Path) -> dict[Path, tuple[int, int]]:
@@ -83,14 +80,11 @@ def load_image(image_path: Path) -> Image.Image:
 
 
 def display_image(strip: PixelStrip, image: Image.Image, *, invert_colors: bool = False) -> None:
-    alpha = image.getchannel("A") if image.mode == "RGBA" else None
-    if alpha is not None:
-        image = image.convert("RGB")
+    if image.mode == "RGBA":
+        # Treat transparency as black before applying the color effect.
+        image = Image.composite(image.convert("RGB"), Image.new("RGB", image.size), image.getchannel("A"))
     if invert_colors:
         image = ImageOps.invert(image)
-    if alpha is not None:
-        # Blend onto unlit LEDs after inverting so transparent pixels stay dark.
-        image = Image.composite(image, Image.new("RGB", image.size), alpha)
     pixels = image.load()
     for y in range(MATRIX_HEIGHT):
         for x in range(MATRIX_WIDTH):
@@ -130,11 +124,13 @@ def main() -> None:
 
     print(f"Watching {INPUT_FOLDER}. Press Ctrl+C to stop.")
     previous_snapshot = {}
+    resume_after = None
     while True:
         poll_controls()
         snapshot = scan_display_files(INPUT_FOLDER)
         if not snapshot:
             current_frame = None
+            resume_after = None
             display_image(strip, Image.new("RGB", (MATRIX_WIDTH, MATRIX_HEIGHT)))
             previous_snapshot = snapshot
             # Keep brightness responsive without scanning an empty library 20 times/second.
@@ -149,6 +145,9 @@ def main() -> None:
         display_paths = changed_paths + [
             path for path in snapshot if path not in changed_paths
         ]
+        if not changed_paths and resume_after in snapshot:
+            display_paths = display_paths[display_paths.index(resume_after) + 1:]
+        resume_after = None
         previous_snapshot = snapshot
         next_scan = 0.0
 
@@ -185,8 +184,12 @@ def main() -> None:
                 # Uploads may be incomplete or disappear while being opened.
                 print(f"Skipping {display_path.name}: {exc}")
                 wait_for_stop(INPUT_POLL_SECONDS, poll_controls)
-            # Check directly so a cached poll cannot hide a detected change.
-            if scan_display_files(INPUT_FOLDER) != snapshot:
+            # File changes can interrupt playback. Order changes apply between items.
+            latest_snapshot = scan_display_files(INPUT_FOLDER)
+            if latest_snapshot != snapshot:
+                break
+            if list(latest_snapshot) != list(snapshot):
+                resume_after = display_path
                 break
 
 

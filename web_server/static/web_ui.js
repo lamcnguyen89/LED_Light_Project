@@ -9,8 +9,9 @@ const confirmDelete = document.querySelector("#confirm-delete");
 const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 let pendingDelete = null;
 let revision = null;
-let refreshing = false;
+let refreshPromise = null;
 let mutating = false;
+let drag = null;
 
 function showMessage(text, error = false) {
   message.textContent = text;
@@ -51,8 +52,9 @@ function renderFiles(files) {
   gallery.replaceChildren();
   document.querySelector("#count").textContent = files.length;
   document.querySelector("#empty").hidden = files.length > 0;
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     const card = element("article", "card");
+    card.dataset.filename = file.name;
     const preview = element("div", "preview");
     const previewUrl = "/preview/" + encodeURIComponent(file.name) + "?v=" + file.modified;
     if (file.error) {
@@ -70,6 +72,23 @@ function renderFiles(files) {
     }
     const body = element("div", "card-body");
     body.append(element("h3", "filename", file.name));
+    const reorder = element("div", "reorder-controls");
+    const handle = element("span", "drag-handle", "↕");
+    handle.title = "Drag to change playback order";
+    handle.setAttribute("aria-hidden", "true");
+    reorder.append(handle);
+    for (const [step, text] of [[-1, "Earlier"], [1, "Later"]]) {
+      const button = element("button", "secondary order-button", text);
+      button.type = "button";
+      button.dataset.orderStep = step;
+      button.setAttribute("aria-label", "Move " + file.name + " " + text.toLowerCase());
+      button.disabled = !files[index + step];
+      button.addEventListener("click", () => {
+        moveCard(card, step < 0 ? card.previousElementSibling : card.nextElementSibling, step);
+      });
+      reorder.append(button);
+    }
+    body.append(reorder);
     const dimensions = file.video ? "Video" : file.error ? "Unreadable image" : file.width + " × " + file.height +
       (file.frames > 1 ? " · " + file.frames + " frames" : "");
     body.append(element("p", "file-meta", dimensions + " · " + fileSize(file.size)));
@@ -124,22 +143,126 @@ function renderFiles(files) {
 }
 
 async function refresh(force = false) {
-  if (refreshing || mutating) return;
-  refreshing = true;
-  try {
-    const result = await api("/api/files");
-    const nextRevision = JSON.stringify(result.files);
-    if (force || nextRevision !== revision) {
-      renderFiles(result.files);
-      revision = nextRevision;
+  if (refreshPromise || mutating || drag) return;
+  refreshPromise = (async () => {
+    try {
+      const result = await api("/api/files");
+      if (mutating || drag) return;
+      const nextRevision = JSON.stringify(result.files);
+      if (force || nextRevision !== revision) {
+        renderFiles(result.files);
+        revision = nextRevision;
+      }
+    } catch (error) {
+      showMessage(error.message, true);
+    } finally {
+      document.querySelector("#loading").hidden = true;
     }
+  })();
+  try {
+    await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
+}
+
+async function moveCard(card, target, focusStep = 0) {
+  if (mutating || drag || !target || target === card) return;
+  const cards = Array.from(gallery.children);
+  const from = cards.indexOf(card);
+  const to = cards.indexOf(target);
+  if (from < 0 || to < 0) return;
+
+  const previousOrder = cards.map(item => item.dataset.filename);
+  const order = [...previousOrder];
+  const [name] = order.splice(from, 1);
+  order.splice(to, 0, name);
+  mutating = true;
+  showMessage("Saving playback order…");
+  try {
+    await api("/api/playback-order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ order, previous_order: previousOrder })
+    });
+    showMessage("Playback order saved.");
   } catch (error) {
     showMessage(error.message, true);
   } finally {
-    refreshing = false;
-    document.querySelector("#loading").hidden = true;
+    await refreshPromise;
+    mutating = false;
+    await refresh(true);
+    if (focusStep) {
+      const moved = Array.from(gallery.children).find(item => item.dataset.filename === name);
+      const button = moved?.querySelector(`[data-order-step="${focusStep}"]:not(:disabled)`) ??
+        moved?.querySelector(".order-button:not(:disabled)");
+      button?.focus({ preventScroll: true });
+    }
   }
 }
+
+function updateDropTarget() {
+  const target = document.elementFromPoint(drag.x, drag.y)?.closest(".card");
+  const nextTarget = target?.parentElement === gallery && target !== drag.card ? target : null;
+  if (drag.target === nextTarget) return;
+  drag.target?.classList.remove("drop-target");
+  nextTarget?.classList.add("drop-target");
+  drag.target = nextTarget;
+}
+
+function scrollDuringDrag() {
+  const edge = 48;
+  if (drag.y < edge) window.scrollBy(0, -10);
+  if (drag.y > window.innerHeight - edge) window.scrollBy(0, 10);
+  updateDropTarget();
+  drag.scrollFrame = requestAnimationFrame(scrollDuringDrag);
+}
+
+gallery.addEventListener("pointerdown", (event) => {
+  const handle = event.target.closest(".drag-handle");
+  if (!handle || event.button !== 0 || mutating || drag || gallery.children.length < 2) return;
+  event.preventDefault();
+  const card = handle.closest(".card");
+  handle.setPointerCapture(event.pointerId);
+  card.classList.add("dragging");
+  drag = { handle, card, target: null, pointer: event.pointerId, x: event.clientX, y: event.clientY };
+  drag.scrollFrame = requestAnimationFrame(scrollDuringDrag);
+});
+
+gallery.addEventListener("pointermove", (event) => {
+  if (drag?.pointer !== event.pointerId) return;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  updateDropTarget();
+});
+
+function finishDrag(save) {
+  const { handle, card, target, pointer, scrollFrame } = drag;
+  drag = null;
+  cancelAnimationFrame(scrollFrame);
+  card.classList.remove("dragging");
+  target?.classList.remove("drop-target");
+  if (handle.hasPointerCapture(pointer)) handle.releasePointerCapture(pointer);
+  if (save) moveCard(card, target);
+}
+
+gallery.addEventListener("pointerup", (event) => {
+  if (drag?.pointer !== event.pointerId) return;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  updateDropTarget();
+  finishDrag(true);
+});
+
+for (const type of ["pointercancel", "lostpointercapture"]) {
+  gallery.addEventListener(type, (event) => {
+    if (drag?.pointer === event.pointerId) finishDrag(false);
+  });
+}
+
+document.addEventListener("keydown", (event) => {
+  if (drag && event.key === "Escape") finishDrag(false);
+});
 
 uploadForm.addEventListener("submit", async (event) => {
   event.preventDefault();

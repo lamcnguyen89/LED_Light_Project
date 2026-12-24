@@ -23,7 +23,7 @@ from shared.settings import (
     read_display_seconds, validate_display_seconds, write_display_seconds,
     read_frame_seconds, validate_frame_seconds, write_frame_seconds,
     read_invert_colors, validate_invert_colors, write_invert_colors,
-    read_paused_files, write_media_paused,
+    order_media_paths, read_paused_files, write_media_paused, write_setting,
 )
 
 # These image extensions match led_backend/player.py; videos remain managed separately.
@@ -103,6 +103,15 @@ def create_app(input_folder=None, config=None) -> Flask:
     folder.mkdir(parents=True, exist_ok=True)
     app.config["INPUT_FOLDER"] = folder
     upload_lock = Lock()
+
+    def ordered_library_paths():
+        extensions = set(IMAGE_FORMATS) | VIDEO_EXTENSIONS
+        paths = (
+            path for path in folder.iterdir()
+            if not path.name.startswith(".") and path.suffix.lower() in extensions
+            and not path.is_symlink() and path.is_file()
+        )
+        return order_media_paths(paths, folder / SETTINGS_FILENAME)
 
     def media_path(name):
         if (
@@ -322,12 +331,8 @@ def create_app(input_folder=None, config=None) -> Flask:
     def list_files():
         items = []
         paused = read_paused_files(folder / SETTINGS_FILENAME)
-        for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
-            if path.name.startswith(".") or path.suffix.lower() not in set(IMAGE_FORMATS) | VIDEO_EXTENSIONS or path.is_symlink():
-                continue
+        for path in ordered_library_paths():
             try:
-                if not path.is_file():
-                    continue
                 stat = path.stat()
                 item = dict(name=path.name, size=stat.st_size, modified=stat.st_mtime_ns,
                             paused=path.name in paused, video=path.suffix.lower() in VIDEO_EXTENSIONS)
@@ -343,6 +348,28 @@ def create_app(input_folder=None, config=None) -> Flask:
             except FileNotFoundError:
                 continue
         return jsonify(files=items)
+
+    @app.post("/api/playback-order")
+    def set_playback_order():
+        payload = request.get_json(silent=True)
+        order = payload.get("order") if isinstance(payload, dict) else None
+        previous = payload.get("previous_order") if isinstance(payload, dict) else None
+        if not isinstance(order, list) or not isinstance(previous, list):
+            abort(400, description="Send the new and previous playback orders as lists.")
+        if any(not isinstance(name, str) for name in order + previous) or len(set(order)) != len(order):
+            abort(400, description="Use unique filenames in the playback order.")
+        try:
+            with upload_lock:
+                current = [path.name for path in ordered_library_paths()]
+                if current != previous:
+                    abort(409, description="The library order changed. Drag the card again after it refreshes.")
+                if set(order) != set(current):
+                    abort(400, description="Include each file in the library exactly once.")
+                if order != current:
+                    write_setting(folder / SETTINGS_FILENAME, "playback_order", order)
+        except OSError:
+            abort(503, description="Could not save playback order. Check Input folder permissions.")
+        return jsonify(order=order)
 
     @app.get("/preview/<name>")
     def preview(name):

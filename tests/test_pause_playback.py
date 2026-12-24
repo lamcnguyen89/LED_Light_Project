@@ -1,12 +1,13 @@
 """Verify pause filtering and panel clearing without Raspberry Pi hardware."""
 import importlib.util
+from itertools import count
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from shared.settings import SETTINGS_FILENAME, write_media_paused
+from shared.settings import SETTINGS_FILENAME, write_media_paused, write_setting
 
 
 class PausePlaybackTests(unittest.TestCase):
@@ -44,3 +45,31 @@ class PausePlaybackTests(unittest.TestCase):
         image = display.call_args.args[1]
         self.assertEqual(image.size, (20, 15))
         self.assertIsNone(image.getbbox())
+
+    def test_reordering_finishes_the_current_item_and_resumes_in_the_new_order(self):
+        settings = self.folder / SETTINGS_FILENAME
+        for name in ("a.png", "b.png", "c.png", "d.png", "paused.png"):
+            (self.folder / name).touch()
+        write_media_paused(settings, "paused.png", True)
+        played = []
+
+        def load_image(path):
+            played.append(path.name)
+            return Mock()
+
+        def wait_for_item(seconds, should_stop):
+            if len(played) == 1:
+                write_setting(settings, "playback_order", ["d.png", "a.png", "paused.png", "c.png", "b.png"])
+                self.assertFalse(should_stop())
+            if len(played) == 5:
+                raise KeyboardInterrupt
+            return False
+
+        with patch.object(self.player, "INPUT_FOLDER", self.folder), \
+                patch.object(self.player, "load_image", side_effect=load_image), \
+                patch.object(self.player, "display_image"), \
+                patch.object(self.player, "monotonic", side_effect=count()), \
+                patch.object(self.player, "wait_for_stop", side_effect=wait_for_item), \
+                self.assertRaises(KeyboardInterrupt):
+            self.player.main()
+        self.assertEqual(played, ["a.png", "c.png", "b.png", "d.png", "a.png"])
