@@ -69,8 +69,8 @@ def write_frame_seconds(path, value):
 
 
 def validate_animation_speed(value):
-    if type(value) is not int or not 0 <= value <= 200:
-        raise ValueError("Animation speed must be an integer from 0 to 200 percent.")
+    if type(value) is not int or not 0 <= value <= 300:
+        raise ValueError("Animation speed must be an integer from 0 to 300 percent.")
     return value
 
 

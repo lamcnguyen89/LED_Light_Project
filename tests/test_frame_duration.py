@@ -65,7 +65,7 @@ class FrameDurationTests(unittest.TestCase):
         url = "/api/animation-speed"
         self.assertEqual(self.client.get(url).json, {"animation_speed": 100})
         write_display_seconds(self.path, 30)
-        for speed in (0, 75, 200):
+        for speed in (0, 75, 200, 300):
             self.assertEqual(self.client.post(url, json={"animation_speed": speed}, headers=self.headers).json,
                              {"animation_speed": speed})
             self.assertEqual(self.client.post("/api/brightness", json={"brightness": 42},
@@ -73,11 +73,11 @@ class FrameDurationTests(unittest.TestCase):
             self.assertEqual(self.client.get(url).json, {"animation_speed": speed})
             self.assertEqual(read_brightness(self.path), 42)
             self.assertEqual(read_display_seconds(self.path), 30)
-        for invalid in (-1, 201, True, 0.5, "100", None):
+        for invalid in (-1, 301, True, 0.5, "100", None):
             self.assertEqual(self.client.post(url, json={"animation_speed": invalid},
                                               headers=self.headers).status_code, 400)
         self.assertEqual(self.client.post(url, json={"animation_speed": 100}).status_code, 403)
-        self.assertEqual(self.client.get(url).json, {"animation_speed": 200})
+        self.assertEqual(self.client.get(url).json, {"animation_speed": 300})
 
     def test_frozen_gif_resumes_at_new_speed_and_applies_brightness_during_wait(self):
         path = self.folder / "animation.gif"
@@ -98,20 +98,20 @@ class FrameDurationTests(unittest.TestCase):
             if clock == 0.05:
                 write_brightness(self.path, 42)
             elif clock == 0.1:
-                write_animation_speed(self.path, 200)
+                write_animation_speed(self.path, 300)
 
         with patch("led_backend.media_player.monotonic", side_effect=lambda: clock), \
                 patch("led_backend.media_player.sleep", side_effect=sleep), \
                 patch("shared.settings.monotonic", side_effect=lambda: clock):
             play_media_file(
                 path, lambda image: events.append((image.getpixel((0, 0)), clock)),
-                (2, 2), 0.25, should_stop=lambda: controls.update() or False,
+                (2, 2), 0.22, should_stop=lambda: controls.update() or False,
                 get_speed=lambda: controls.animation_speed,
             )
         self.assertEqual([event[0] for event in events], [(255, 0, 0), 42, (0, 0, 255)])
-        for event, expected_time in zip(events, (0, 0.05, 0.2)):
+        for event, expected_time in zip(events, (0, 0.05, 0.1 + 0.2 / 3)):
             self.assertAlmostEqual(event[1], expected_time)
-        self.assertAlmostEqual(clock, 0.25)
+        self.assertAlmostEqual(clock, 0.22)
 
     def playback_delays(self, path, seconds, frame_seconds, cv2=None):
         clock = [0.0]

@@ -92,7 +92,7 @@ clears the panel and waits for new files.
 
 The **Animation speed** and **LED brightness** sliders update the panel while
 you drag and save their settings automatically. For a GIF or video, 0% holds the
-current frame, 100% uses its normal timing, and 200% doubles the playback speed.
+current frame, 100% uses its normal timing, and 300% triples the playback speed.
 If you previously saved a fixed frame duration, the speed slider scales that
 timing. Animation duration still determines when the slideshow advances, even
 while the current frame is held.
