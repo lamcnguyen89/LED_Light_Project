@@ -97,6 +97,13 @@ If you previously saved a fixed frame duration, the speed slider scales that
 timing. Animation duration still determines when the slideshow advances, even
 while the current frame is held.
 
+The **Invert colors** checkbox applies immediately to images, GIFs, and videos
+on the panel and stays set across restarts. Fully transparent pixels leave
+their LEDs off. Partial transparency dims each pixel in proportion to its
+opacity. For video formats with an alpha channel, install FFmpeg and ffprobe
+(`sudo apt install ffmpeg` on Raspberry Pi OS). The service installer includes
+them.
+
 After copying updated code to your Raspberry Pi, restart the player and web services:
 
 ```bash

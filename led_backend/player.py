@@ -5,7 +5,7 @@ from PIL import Image, ImageOps
 from rpi_ws281x import Color, PixelStrip
 
 from shared.config import INPUT_FOLDER, read_matrix_size
-from led_backend.media_player import MEDIA_EXTENSIONS, is_media_file, play_media_file, wait_for_stop
+from led_backend.media_player import MEDIA_EXTENSIONS, fit_frame, is_media_file, play_media_file, wait_for_stop
 from shared.settings import (
     DEFAULT_BRIGHTNESS, DEFAULT_DISPLAY_SECONDS, SETTINGS_FILENAME,
     PlaybackControls, read_brightness, read_display_seconds, read_paused_files,
@@ -79,15 +79,18 @@ def xy_to_led_index(x: int, y: int) -> int:
 def load_image(image_path: Path) -> Image.Image:
     """Load an image and crop/resize it to fill the LED matrix."""
     with Image.open(image_path) as source:
-        source = ImageOps.exif_transpose(source).convert("RGB")
-        return ImageOps.fit(
-            source,
-            (MATRIX_WIDTH, MATRIX_HEIGHT),
-            method=Image.Resampling.LANCZOS,
-        )
+        return fit_frame(ImageOps.exif_transpose(source), (MATRIX_WIDTH, MATRIX_HEIGHT))
 
 
-def display_image(strip: PixelStrip, image: Image.Image) -> None:
+def display_image(strip: PixelStrip, image: Image.Image, *, invert_colors: bool = False) -> None:
+    alpha = image.getchannel("A") if image.mode == "RGBA" else None
+    if alpha is not None:
+        image = image.convert("RGB")
+    if invert_colors:
+        image = ImageOps.invert(image)
+    if alpha is not None:
+        # Blend onto unlit LEDs after inverting so transparent pixels stay dark.
+        image = Image.composite(image, Image.new("RGB", image.size), alpha)
     pixels = image.load()
     for y in range(MATRIX_HEIGHT):
         for x in range(MATRIX_WIDTH):
@@ -111,17 +114,31 @@ def main() -> None:
     
     strip.begin()
     controls = PlaybackControls(strip, settings_path, initial_brightness)
+    current_frame = None
+
+    def display_media_frame(image: Image.Image) -> None:
+        nonlocal current_frame
+        current_frame = image
+        display_image(strip, image, invert_colors=controls.invert_colors)
+
+    def poll_controls() -> bool:
+        previous_invert = controls.invert_colors
+        controls.update()
+        if current_frame is not None and previous_invert != controls.invert_colors:
+            display_media_frame(current_frame)
+        return False
 
     print(f"Watching {INPUT_FOLDER}. Press Ctrl+C to stop.")
     previous_snapshot = {}
     while True:
-        controls.update()
+        poll_controls()
         snapshot = scan_display_files(INPUT_FOLDER)
         if not snapshot:
+            current_frame = None
             display_image(strip, Image.new("RGB", (MATRIX_WIDTH, MATRIX_HEIGHT)))
             previous_snapshot = snapshot
             # Keep brightness responsive without scanning an empty library 20 times/second.
-            wait_for_stop(INPUT_POLL_SECONDS, lambda: controls.update() or False)
+            wait_for_stop(INPUT_POLL_SECONDS, poll_controls)
             continue
 
         # Show newly added or replaced files first, then resume the slideshow.
@@ -137,7 +154,7 @@ def main() -> None:
 
         def input_changed() -> bool:
             nonlocal next_scan
-            controls.update()
+            poll_controls()
             now = monotonic()
             if now < next_scan:
                 return False
@@ -153,7 +170,7 @@ def main() -> None:
                 if is_media_file(display_path):
                     play_media_file(
                         display_path,
-                        lambda image: display_image(strip, image),
+                        display_media_frame,
                         (MATRIX_WIDTH, MATRIX_HEIGHT),
                         display_seconds,
                         should_stop=input_changed,
@@ -162,12 +179,12 @@ def main() -> None:
                     )
                 else:
                     image = load_image(display_path)
-                    display_image(strip, image)
+                    display_media_frame(image)
                     wait_for_stop(display_seconds, input_changed)
             except (OSError, ValueError, RuntimeError) as exc:
                 # Uploads may be incomplete or disappear while being opened.
                 print(f"Skipping {display_path.name}: {exc}")
-                wait_for_stop(INPUT_POLL_SECONDS, lambda: controls.update() or False)
+                wait_for_stop(INPUT_POLL_SECONDS, poll_controls)
             # Check directly so a cached poll cannot hide a detected change.
             if scan_display_files(INPUT_FOLDER) != snapshot:
                 break

@@ -90,6 +90,24 @@ def write_brightness(path, value):
     write_setting(path, "brightness", validate_brightness(value))
 
 
+def validate_invert_colors(value):
+    if type(value) is not bool:
+        raise ValueError("Invert colors must be true or false.")
+    return value
+
+
+def read_invert_colors(path, default=False):
+    try:
+        settings = json.loads(Path(path).read_text(encoding="utf-8"))
+        return validate_invert_colors(settings["invert_colors"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return default
+
+
+def write_invert_colors(path, value):
+    write_setting(path, "invert_colors", validate_invert_colors(value))
+
+
 def read_paused_files(path):
     """Return media names excluded from playback without removing their files."""
     try:
@@ -136,12 +154,13 @@ def write_setting(path, key, value):
 
 
 class PlaybackControls:
-    """Poll speed and apply brightness on the playback thread."""
+    """Poll live display settings on the playback thread."""
     def __init__(self, strip, path, initial):
         self.strip = strip
         self.path = path
         self.current = initial
         self.animation_speed = DEFAULT_ANIMATION_SPEED
+        self.invert_colors = False
         self.next_poll = 0.0
 
     def update(self):
@@ -150,6 +169,7 @@ class PlaybackControls:
             return
         self.next_poll = now + LIVE_SETTINGS_POLL_SECONDS
         self.animation_speed = read_animation_speed(self.path)
+        self.invert_colors = read_invert_colors(self.path, self.invert_colors)
         value = read_brightness(self.path, self.current)
         if value != self.current:
             self.strip.setBrightness(value)

@@ -274,6 +274,48 @@ function setupLiveSlider(id, field, toPercent) {
 setupLiveSlider("animation-speed", "animation_speed", value => value);
 setupLiveSlider("brightness", "brightness", value => Math.round(value / 255 * 100));
 
+const invertColors = document.querySelector("#invert-colors");
+const invertStatus = document.querySelector("#invert-colors-status");
+const invertUrl = "/api/invert-colors";
+
+invertColors.addEventListener("change", async () => {
+  const checked = invertColors.checked;
+  invertColors.disabled = true;
+  invertStatus.textContent = "Saving color inversion…";
+  try {
+    const result = await api(invertUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invert_colors: checked })
+    });
+    invertColors.checked = result.invert_colors;
+    invertStatus.textContent = "";
+  } catch (error) {
+    invertColors.checked = !checked;
+    try {
+      const result = await api(invertUrl);
+      invertColors.checked = result.invert_colors;
+    } catch {
+      // Keep the last known value if the current state cannot be read.
+    }
+    invertStatus.textContent = error.message;
+  } finally {
+    invertColors.disabled = false;
+  }
+});
+
+async function loadInvertColors() {
+  try {
+    const result = await api(invertUrl);
+    invertColors.checked = result.invert_colors;
+    invertColors.disabled = false;
+    invertStatus.textContent = "";
+  } catch (error) {
+    invertStatus.textContent = error.message;
+  }
+}
+loadInvertColors();
+
 const durationForm = document.querySelector("#duration-form");
 const durationInput = document.querySelector("#display-seconds");
 const durationSave = document.querySelector("#duration-save");

@@ -84,6 +84,8 @@ dialog::backdrop { background: #000a; }
 .live-slider input { flex: 1; min-width: 120px; accent-color: var(--accent); cursor: pointer; }
 .live-slider output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--accent); }
 .live-status { min-height: 1.5em; }
+.invert-control { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.invert-control input { accent-color: var(--accent); }
 
 .duration-control { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 20px; }
 .duration-control label { font-size: 14px; }

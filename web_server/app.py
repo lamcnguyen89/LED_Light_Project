@@ -22,6 +22,7 @@ from shared.settings import (
     read_animation_speed, validate_animation_speed, write_animation_speed,
     read_display_seconds, validate_display_seconds, write_display_seconds,
     read_frame_seconds, validate_frame_seconds, write_frame_seconds,
+    read_invert_colors, validate_invert_colors, write_invert_colors,
     read_paused_files, write_media_paused,
 )
 
@@ -296,6 +297,26 @@ def create_app(input_folder=None, config=None) -> Flask:
         except OSError:
             abort(503, description="Could not save brightness. Check Input folder permissions.")
         return jsonify(brightness=value)
+
+    @app.get("/api/invert-colors")
+    def get_invert_colors():
+        return jsonify(invert_colors=read_invert_colors(folder / SETTINGS_FILENAME))
+
+    @app.post("/api/invert-colors")
+    def set_invert_colors():
+        payload = request.get_json(silent=True)
+        try:
+            value = validate_invert_colors(
+                payload.get("invert_colors") if isinstance(payload, dict) else None
+            )
+        except ValueError as exc:
+            abort(400, description=str(exc))
+        try:
+            with upload_lock:
+                write_invert_colors(folder / SETTINGS_FILENAME, value)
+        except OSError:
+            abort(503, description="Could not save color inversion. Check Input folder permissions.")
+        return jsonify(invert_colors=value)
 
     @app.get("/api/files")
     def list_files():

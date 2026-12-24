@@ -56,7 +56,7 @@ fi
 
 apt-get update
 apt-get install -y python3 python3-venv python3-dev build-essential pkg-config libgl1 libglib2.0-0 \
-    avahi-daemon avahi-utils iproute2
+    avahi-daemon avahi-utils iproute2 ffmpeg
 python3 -c 'import sys; sys.exit("Python 3.9 or newer is required." if sys.version_info < (3, 9) else 0)'
 
 if [[ -e "$VENV_DIR" && ! -f "$VENV_DIR/pyvenv.cfg" ]]; then
